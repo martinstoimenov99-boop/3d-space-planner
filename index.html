@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Teevko One · 3D Space Planner</title>
+  <meta name="description" content="Place a Teevko One acoustic focus booth in a 3D office, try finishes and lighting, and download a render." />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%230e0e0e'/><text x='16' y='22' font-size='16' text-anchor='middle' fill='%23f4efe6' font-family='Arial' font-weight='700'>T.</text></svg>" />
+</head>
+<body>
+  <div id="app">
+    <canvas id="viewport"></canvas>
+
+    <aside id="panel" class="panel">
+      <header class="panel-head">
+        <div class="brand"><span id="brandLogo">Teevko.</span><small id="brandTagline"></small></div>
+        <button id="panelToggle" class="icon-btn" title="Collapse panel" aria-label="Collapse panel">⟨</button>
+      </header>
+
+      <div class="panel-body">
+        <section>
+          <h3>Space</h3>
+          <div class="seg" id="roomSeg"></div>
+          <div class="seg" id="lightSeg"></div>
+        </section>
+
+        <section>
+          <h3><span id="podName">Teevko One</span> <span class="spec" id="podSpec"></span></h3>
+          <div class="row">
+            <button class="btn" id="addPod">+ Add pod</button>
+            <button class="btn ghost" id="toggleDoor">Open door</button>
+          </div>
+          <label class="lbl">Exterior</label>
+          <div class="swatches" id="extSwatches"></div>
+          <label class="lbl">Interior felt</label>
+          <div class="swatches" id="feltSwatches"></div>
+          <label class="lbl">Desk top</label>
+          <div class="swatches" id="woodSwatches"></div>
+          <label class="check"><input type="checkbox" id="ledToggle" /> Video LED strips <span class="badge">One+</span></label>
+        </section>
+
+        <section>
+          <h3>Furniture</h3>
+          <div class="lib" id="library"></div>
+        </section>
+
+        <section id="selSection">
+          <h3>Selected: <span id="selName">nothing</span></h3>
+          <div class="row">
+            <button class="btn ghost" id="rotL" title="Rotate left (Shift+R)">⟲ 15°</button>
+            <button class="btn ghost" id="rotR" title="Rotate right (R)">⟳ 15°</button>
+            <button class="btn ghost" id="dup" title="Duplicate (D)">Duplicate</button>
+            <button class="btn ghost danger" id="del" title="Delete (Del)">Delete</button>
+          </div>
+          <div class="row small">
+            <label class="check"><input type="checkbox" id="snapToggle" checked /> Snap to grid</label>
+            <select id="snapStep">
+              <option value="0.05">5 cm</option>
+              <option value="0.1" selected>10 cm</option>
+              <option value="0.25">25 cm</option>
+              <option value="0.5">50 cm</option>
+            </select>
+          </div>
+          <p class="hint">Click to select · drag on the floor to move · <kbd>R</kbd> rotate · <kbd>Del</kbd> delete</p>
+        </section>
+
+        <section>
+          <h3>Camera</h3>
+          <div class="seg" id="camSeg"></div>
+        </section>
+
+        <section>
+          <h3>Export</h3>
+          <div class="row">
+            <select id="exportScale">
+              <option value="2" selected>2× resolution</option>
+              <option value="4">4× resolution</option>
+              <option value="1">1× (screen)</option>
+            </select>
+            <button class="btn" id="exportImg">Download image</button>
+          </div>
+          <div class="row">
+            <button class="btn ghost" id="recordVid">● Record 6 s orbit video</button>
+          </div>
+        </section>
+      </div>
+
+      <footer class="cta">
+        <div class="cta-text" id="ctaText"></div>
+        <button class="btn primary" id="ctaBtn">Get a quote</button>
+      </footer>
+    </aside>
+
+    <div id="toast" class="toast" hidden></div>
+    <div id="rec" class="rec" hidden>● REC <span id="recT">0.0</span>s</div>
+
+    <dialog id="leadDlg" class="dlg">
+      <form method="dialog" id="leadForm">
+        <h2 id="dlgTitle">Get a quote</h2>
+        <p class="muted" id="dlgSub"></p>
+        <label>Name<input name="name" required autocomplete="name" /></label>
+        <label>Work email<input name="email" type="email" required autocomplete="email" /></label>
+        <label>Company<input name="company" autocomplete="organization" /></label>
+        <label>Number of booths<input name="qty" type="number" min="1" value="1" /></label>
+        <label>Message<textarea name="message" rows="2" placeholder="Office location, timeline…"></textarea></label>
+        <p class="muted tiny">Your current layout and finishes are attached to the request. Demo: nothing is sent yet; the request is saved in this browser only.</p>
+        <div class="row end">
+          <button type="button" class="btn ghost" id="dlgCancel">Cancel</button>
+          <button type="submit" class="btn primary" value="ok">Request quote</button>
+        </div>
+      </form>
+    </dialog>
+  </div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

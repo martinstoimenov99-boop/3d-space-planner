@@ -1,0 +1,7 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Teevko 3D embed example</title>
+<style>body{margin:0;font-family:system-ui;background:#f4efe6}.wrap{max-width:1200px;margin:40px auto;padding:0 16px}.frame{position:relative;width:100%;aspect-ratio:16/9;min-height:520px;border-radius:16px;overflow:hidden;border:1px solid #dbd3c2}.frame iframe{position:absolute;inset:0;width:100%;height:100%;border:0}</style></head>
+<body><div class="wrap"><h1>See Teevko One in your office</h1>
+<div class="frame"><iframe src="./?embed=1" title="Teevko One 3D planner" allow="fullscreen; clipboard-write" loading="lazy"></iframe></div></div>
+<script>window.addEventListener('message', (e) => { if (e.data?.type === 'teevko:lead') console.log('lead from planner', e.data.lead); });</script>
+</body></html>
