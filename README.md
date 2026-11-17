@@ -27,7 +27,14 @@ npm run verify     # headless Chrome: preview.png + PNG export check (needs Chro
 - Lead capture: "Get a quote" form. It's a placeholder: leads (with the layout and finishes) go to `localStorage['teevko.leads']` and the console. Nothing is sent. Optionally `postMessage` to the embedding page (`CONFIG.cta.postMessageOrigin`).
 
 ## White-label / config
-Everything brand-specific lives in `src/config.js`: logo text, palette, tagline, watermark, CTA copy, pod dimensions, finish lists, lighting presets, snap step. Swap the logo text and colours there for a designer/partner version.
+Everything brand-specific lives in `src/config.js`: logo files, logo text (fallback), palette, tagline, watermark, CTA copy, pod dimensions, finish lists, lighting presets, snap step.
+
+Logo files (`CONFIG.brand.logo`, paths relative to `public/`):
+- `dark`: UI header (default `brand/teevko-logo-dark.svg`)
+- `light`: export and video watermark (default `brand/teevko-logo-white.png`)
+- `podGlass`: printed on the pod glass header (default `brand/teevko-logo-white.png`), plus `podGlassWidth` (m), `podGlassTint` and `podGlassOpacity`
+
+If a file is missing, the app falls back to `logoText`. To regenerate the variants from a new source logo (dark on white), replace `assets/brand/teevko-logo-source.png` and run `python3 scripts/logo.py` (needs `numpy`, `Pillow`, `potracer`). It writes trimmed transparent dark/white PNGs and potrace SVGs to `public/brand/`.
 
 ## URL parameters
 `?room=office|hotel`, `?light=day|evening`, `?finish=silver|graphite|white|sand|forest|navy`, `?felt=charcoal|lightgrey|oat|slate`, `?wood=oak|walnut`, `?embed=1` (compact), `?ui=0` (panel collapsed), `?ao=0|1`.
@@ -52,6 +59,7 @@ src/main.js           renderer, scene, interaction, UI wiring, public API (windo
 src/pod.js            parametric Teevko One
 src/furniture.js      procedural furniture library
 src/room.js           office + hotel rooms (walls, windows, glass partitions, lights)
+src/brand.js          logo loading (header, pod glass texture, watermark)
 src/textures.js       procedural canvas textures (felt, carpet, wood, herringbone, sky, logo)
 src/export.js         hi-res PNG export + orbit video recorder
 scripts/verify.mjs    headless screenshot / export / drag test

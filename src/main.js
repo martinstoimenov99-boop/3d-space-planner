@@ -12,6 +12,7 @@ import { LIBRARY } from './furniture.js';
 import { ROOMS } from './room.js';
 import { skyTexture } from './textures.js';
 import { exportImage, recordOrbitVideo, downloadBlob } from './export.js';
+import { logoImages, logoReady, mountHeaderLogo } from './brand.js';
 
 const params = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -385,7 +386,7 @@ function initUI() {
   root.setProperty('--beige', B.colors.beige); root.setProperty('--hair', B.colors.hairline);
   root.setProperty('--ink', B.colors.ink); root.setProperty('--body', B.colors.body);
   root.setProperty('--muted', B.colors.muted); root.setProperty('--accent', B.colors.accent);
-  $('brandLogo').textContent = B.logoText; $('brandTagline').textContent = B.tagline;
+  mountHeaderLogo($('brandLogo')); $('brandTagline').textContent = B.tagline;
   $('podName').textContent = CONFIG.pod.name; $('podSpec').textContent = CONFIG.pod.specLine;
   $('ctaText').textContent = CONFIG.cta.subtitle; $('ctaBtn').textContent = CONFIG.cta.button;
   $('dlgTitle').textContent = CONFIG.cta.title; $('dlgSub').textContent = CONFIG.cta.subtitle;
@@ -435,7 +436,7 @@ function initUI() {
     $('rec').hidden = false;
     try {
       const blob = await recordOrbitVideo({ renderer, scene, camera, controls, center: (lastPod || itemsGroup).position.clone().setY(1.1), seconds: 6,
-        render, watermark: CONFIG.brand.watermark, setRecording: (v) => (recording = v), onProgress: (t) => ($('recT').textContent = t.toFixed(1)), beforeFrame: hideHelpers });
+        render, watermark: CONFIG.brand.watermark, watermarkLogo: logoImages.light, setRecording: (v) => (recording = v), onProgress: (t) => ($('recT').textContent = t.toFixed(1)), beforeFrame: hideHelpers });
       downloadBlob(blob, `teevko-one-orbit-${Date.now()}.${blob.type.includes('mp4') ? 'mp4' : 'webm'}`);
       toast('Video downloaded');
     } catch (err) { console.error(err); toast('Video recording is not supported in this browser'); }
@@ -506,11 +507,12 @@ function loop() {
 
 // ---------------------------------------------------------------- public API (used by tests / embedding page)
 const api = {
-  CONFIG, scene, camera, renderer,
+  CONFIG, scene, camera, renderer, controls,
   async exportImage(scale = 2) {
     hideHelpers();
     camera.clearViewOffset(); camera.updateProjectionMatrix(); // centred composition for exports
-    const blob = await exportImage({ renderer, scene, camera, scale, watermark: CONFIG.brand.watermark, render });
+    await logoReady;
+    const blob = await exportImage({ renderer, scene, camera, scale, watermark: CONFIG.brand.watermark, watermarkLogo: logoImages.light, render });
     showHelpers(); resize();
     return blob;
   },

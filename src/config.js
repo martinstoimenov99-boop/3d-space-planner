@@ -18,7 +18,18 @@ export const CONFIG = {
       muted: '#7a7368',
       accent: '#0e0e0e',
     },
-    watermark: 'Teevko One · teevko.com', // stamped on exported images ('' to disable)
+    // Logo files (relative to /public). Swap these for a white-label build.
+    // Generated from assets/brand/teevko-logo-source.png by scripts/logo.py.
+    logo: {
+      dark: 'brand/teevko-logo-dark.svg',      // UI header (on light backgrounds)
+      light: 'brand/teevko-logo-white.png',    // export / video watermark (on dark pill)
+      podGlass: 'brand/teevko-logo-white.png', // printed on the pod glass, top of the door
+      aspect: 1621 / 368,                      // width / height of the trimmed logo
+      podGlassWidth: 0.3,                      // metres; matches the reference renders (~25% of door width)
+      podGlassTint: '#ececec',                 // light grey print, like the renders
+      podGlassOpacity: 0.95,
+    },
+    watermark: 'One · teevko.com', // text after the logo on exports ('' and logo.light null to disable)
   },
 
   cta: {

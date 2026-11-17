@@ -12,7 +12,7 @@ export function downloadBlob(blob, name) {
  * Render the current view at `scale` × the canvas CSS size (clamped to GPU limits),
  * stamp a small watermark and return a PNG Blob.
  */
-export async function exportImage({ renderer, scene, camera, scale = 2, watermark = '', render }) {
+export async function exportImage({ renderer, scene, camera, scale = 2, watermark = '', watermarkLogo = null, render }) {
   const canvas = renderer.domElement;
   const prevPR = renderer.getPixelRatio();
   const size = renderer.getSize(new THREE.Vector2());
@@ -34,21 +34,12 @@ export async function exportImage({ renderer, scene, camera, scale = 2, watermar
   renderer.setSize(size.x, size.y, false);
   (render ? render() : renderer.render(scene, camera));
 
-  if (watermark) {
-    const fs = Math.round(out.height * 0.022);
-    ctx.font = `600 ${fs}px ui-sans-serif, system-ui, Helvetica, Arial, sans-serif`;
-    const pad = fs * 0.9, tw = ctx.measureText(watermark).width;
-    ctx.fillStyle = 'rgba(14,14,14,0.55)';
-    const bx = out.width - tw - pad * 2.2, by = out.height - fs - pad * 2.2;
-    ctx.beginPath(); ctx.roundRect(bx, by, tw + pad * 1.6, fs + pad * 1.4, fs * 0.6); ctx.fill();
-    ctx.fillStyle = '#fbf9f4'; ctx.textBaseline = 'middle';
-    ctx.fillText(watermark, bx + pad * 0.8, by + (fs + pad * 1.4) / 2);
-  }
+  drawWatermark(ctx, out.width, out.height, watermark, watermarkLogo, 0.022);
   return new Promise((res) => out.toBlob(res, 'image/png'));
 }
 
 /** Record a smooth 360° orbit around `center` using canvas.captureStream + MediaRecorder. */
-export function recordOrbitVideo({ renderer, camera, controls, center, seconds = 6, fps = 30, render, setRecording, onProgress, beforeFrame, watermark = '' }) {
+export function recordOrbitVideo({ renderer, camera, controls, center, seconds = 6, fps = 30, render, setRecording, onProgress, beforeFrame, watermark = '', watermarkLogo = null }) {
   const src = renderer.domElement;
   if (!src.captureStream || !window.MediaRecorder) return Promise.reject(new Error('MediaRecorder unsupported'));
   // Each rendered WebGL frame is copied into a 2D canvas which is what we record.
@@ -60,12 +51,7 @@ export function recordOrbitVideo({ renderer, camera, controls, center, seconds =
   const ctx2d = canvas.getContext('2d');
   const copyFrame = () => {
     ctx2d.drawImage(src, 0, 0, canvas.width, canvas.height);
-    if (watermark) {
-      const fs = Math.round(canvas.height * 0.024);
-      ctx2d.font = `600 ${fs}px ui-sans-serif, system-ui, Helvetica, Arial, sans-serif`;
-      ctx2d.fillStyle = 'rgba(251,249,244,0.92)'; ctx2d.textBaseline = 'bottom';
-      ctx2d.fillText(watermark, canvas.width - ctx2d.measureText(watermark).width - fs, canvas.height - fs * 0.8);
-    }
+    drawWatermark(ctx2d, canvas.width, canvas.height, watermark, watermarkLogo, 0.024);
   };
   const types = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4'];
   const mimeType = types.find((t) => MediaRecorder.isTypeSupported(t)) || '';
@@ -105,4 +91,27 @@ export function recordOrbitVideo({ renderer, camera, controls, center, seconds =
     };
     step();
   });
+}
+
+/** Bottom-right dark pill with the (white) logo followed by the watermark text. */
+export function drawWatermark(ctx, W, H, text, logo, rel = 0.022) {
+  if (!text && !logo) return;
+  const fs = Math.round(H * rel);
+  ctx.save();
+  ctx.font = `600 ${fs}px ui-sans-serif, system-ui, Helvetica, Arial, sans-serif`;
+  const pad = fs * 0.8;
+  const lh = fs * 1.05, lw = logo ? lh * (logo.width / logo.height) : 0;
+  const gap = logo && text ? fs * 0.55 : 0;
+  const tw = text ? ctx.measureText(text).width : 0;
+  const bw = pad * 2 + lw + gap + tw, bh = fs + pad * 1.4;
+  const bx = W - bw - fs, by = H - bh - fs;
+  ctx.fillStyle = 'rgba(14,14,14,0.55)';
+  ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, bh / 2); ctx.fill();
+  let x = bx + pad;
+  if (logo) {
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(logo, x, by + (bh - lh) / 2, lw, lh); x += lw + gap;
+  }
+  if (text) { ctx.fillStyle = '#fbf9f4'; ctx.textBaseline = 'middle'; ctx.fillText(text, x, by + bh / 2 + fs * 0.04); }
+  ctx.restore();
 }

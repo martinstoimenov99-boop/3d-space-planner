@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { CONFIG } from './config.js';
 import { M, mesh, box, shadowAll, roundedRectShape } from './materials.js';
-import { logoTexture, brushedTexture, blobTexture } from './textures.js';
+import { brushedTexture, blobTexture } from './textures.js';
+import { createLogoMesh } from './brand.js';
 
 const find = (list, id) => list.find((f) => f.id === id) || list[0];
 
@@ -75,6 +76,13 @@ export function createPod(opts = {}) {
   fascia.holes.push(roundedRectShape(oW, oH, oR, 0, oBot + oH / 2));
   const fasciaGeo = new THREE.ExtrudeGeometry(fascia, { depth: 0.03, bevelEnabled: true, bevelThickness: 0.006, bevelSize: 0.006, bevelSegments: 2, curveSegments: 12 });
   g.add(mesh(fasciaGeo, fasciaMat, 0, 0, D / 2 - 0.05));
+
+  // dark header band behind the glass at the top of the opening (logo sits on it, like the renders)
+  const hdr = new THREE.Shape();
+  hdr.moveTo(-oW / 2, ceil); hdr.lineTo(oW / 2, ceil); hdr.lineTo(oW / 2, oTop - oR);
+  hdr.quadraticCurveTo(oW / 2, oTop, oW / 2 - oR, oTop); hdr.lineTo(-oW / 2 + oR, oTop);
+  hdr.quadraticCurveTo(-oW / 2, oTop, -oW / 2, oTop - oR); hdr.lineTo(-oW / 2, ceil);
+  g.add(mesh(new THREE.ShapeGeometry(hdr, 12), fasciaMat, 0, 0, D / 2 + 0.001));
 
   // ---------- interior ----------
   const ix = W / 2 - t, iz0 = -D / 2 + t, iz1 = D / 2 - 0.05;
@@ -151,8 +159,8 @@ export function createPod(opts = {}) {
   edgeShape.holes.push(roundedRectShape(dW - 0.012, dH - 0.012, oR + 0.014, dW / 2, oBot + oH / 2));
   door.add(mesh(new THREE.ExtrudeGeometry(edgeShape, { depth: 0.012, bevelEnabled: false, curveSegments: 12 }), M.std('#8fa29b', 0.2, 0, { transparent: true, opacity: 0.6 })));
   // logo printed on the glass
-  const logoW = 0.46, logoH = logoW / 4;
-  const logo = mesh(new THREE.PlaneGeometry(logoW, logoH), new THREE.MeshBasicMaterial({ map: logoTexture(CONFIG.brand.logoText, '#f4f4f4'), transparent: true, opacity: 1, depthWrite: false, toneMapped: false }), dW / 2, oTop - 0.1, 0.014);
+  const logo = createLogoMesh(CONFIG.brand.logo.podGlassWidth ?? 0.3);
+  logo.position.set(dW / 2, (ceil + oTop) / 2 - 0.005, 0.0135);
   logo.renderOrder = 3; door.add(logo);
   // corner crop marks
   const markMat = new THREE.MeshBasicMaterial({ color: '#e8e8e8', transparent: true, opacity: 0.8, depthWrite: false });
