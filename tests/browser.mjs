@@ -58,7 +58,10 @@ const parts = {
     check('office starts without overlaps', !(await overlapping(page)).length, await overlapping(page));
     await page.evaluate(() => teevko.loadRoom('hotel'));
     check('hotel starts without overlaps', !(await overlapping(page)).length, await overlapping(page));
-    await page.evaluate(() => teevko.loadRoom('office'));
+    // ---- switching rooms must free what the old room used (one drawn frame each uploads it to the GPU)
+    const visit = (id) => page.evaluate((id) => { teevko.loadRoom(id); teevko.renderer.render(teevko.scene, teevko.camera); return teevko.renderer.info.memory.geometries; }, id);
+    const first = await visit('office'); await visit('hotel'); const again = await visit('office');
+    check('switching rooms does not pile up memory', again <= first * 1.05, { first, again });
   },
   async dragging(browser) {
     const page = await open(browser, URL_KEY);

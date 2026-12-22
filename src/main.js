@@ -47,7 +47,8 @@ controls.target.set(-1.5, 1.1, 1);
 
 // post-processing: ambient occlusion for contact shadows (toggle with ?ao=0)
 const useAO = params.has('ao') ? params.get('ao') !== '0' : !matchMedia('(pointer: coarse)').matches; // off on phones/tablets by default
-const composer = new EffectComposer(renderer);
+// Without samples the ambient-occlusion pass loses the canvas's edge smoothing.
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
 composer.addPass(new RenderPass(scene, camera));
 const gtao = new GTAOPass(scene, camera, 1, 1);
 gtao.updateGtaoMaterial({ radius: 0.35, distanceExponent: 1.5, thickness: 1.0, scale: 1.0, samples: 16 });
@@ -199,6 +200,7 @@ function rotateSelected(deg) {
 function deleteSelected() {
   if (!selected) return;
   itemsGroup.remove(selected);
+  release(selected);
   if (selected === lastPod) lastPod = itemsGroup.children.find((o) => o.userData.type === 'pod') || null;
   select(null);
 }
@@ -215,8 +217,16 @@ function duplicateSelected() {
 }
 
 // ---------------------------------------------------------------- rooms & lighting
+/** Free the GPU memory of a removed object. Shared textures stay cached. */
+function release(root) {
+  root.traverse((o) => {
+    o.geometry?.dispose();
+    for (const m of [o.material].flat()) m?.dispose();
+  });
+}
 function loadRoom(id, design = null) {
-  if (room) { scene.remove(room.group); }
+  if (room) { scene.remove(room.group); release(room.group); }
+  release(itemsGroup);
   itemsGroup.clear();
   select(null);
   room = ROOMS[id].build();
