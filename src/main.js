@@ -127,9 +127,9 @@ function clampToRoom(obj) {
   obj.position.x = p.x - off.x; obj.position.z = p.z - off.z;
 }
 /** Move `obj` to the free spot nearest (x, z). Returns 'ok', 'moved' (had to pick another spot) or 'blocked' (stays put). */
-function placeNear(obj, x, z, radius, before = obj.parent && shapeOf(obj)) {
+function placeNear(obj, x, z, radius, before = obj.parent && shapeOf(obj), keepClear = []) {
   const here = shapeOf(obj, 0, 0); // offset between the item's origin and the centre of its footprint
-  const obstacles = obstaclesFor(obj);
+  const obstacles = [...obstaclesFor(obj), ...keepClear];
   const now = shapeOf(obj);
   // something it already overlaps (e.g. from an old link) must not trap it
   const solid = before ? obstacles.filter((o) => !overlaps(before, o)) : obstacles;
@@ -247,7 +247,12 @@ function loadRoom(id, design = null) {
   syncRoomSize();
 }
 
-/** Rebuild "Your room" in a new size. Items keep their place, or move to the nearest free spot. */
+/** The floor a booth's door swings over: as wide as the booth, 1 m deep in front of it. */
+function doorZone(pod) {
+  const { width, depth } = CONFIG.pod, r = pod.rotation.y, d = depth / 2 + 0.5;
+  return { x: pod.position.x + Math.sin(r) * d, z: pod.position.z + Math.cos(r) * d, hw: width / 2, hd: 0.5, rot: r };
+}
+/** Rebuild "Your room" in a new size, keeping booth doors free. Items keep their place, or move to the nearest free spot. */
 function resizeRoom(raw) {
   const size = roomSize(raw, CONFIG.scene.customRoom);
   // booths first, so furniture gives way to them when space gets tight
@@ -261,7 +266,7 @@ function resizeRoom(raw) {
     obj.rotation.y = THREE.MathUtils.degToRad(i.rotDeg);
     // stay at the same distance from the back wall, where the windows are
     const z = i.z + (old.D - size.D) / 2;
-    if (placeNear(obj, i.x, z, Math.max(size.W, size.D)) === 'blocked') left++;
+    if (placeNear(obj, i.x, z, Math.max(size.W, size.D), null, api.pods().map(doorZone)) === 'blocked') left++;
     else addItem(obj, obj.position.x, obj.position.z, i.rotDeg);
   }
   setCamera('hero', true);
@@ -646,6 +651,8 @@ const api = {
   designLink() {
     return `${location.origin}${location.pathname}#d=${encodeDesign({ room: room.id, light: lightingId, items: api.snapshot(), ...(room.id === 'custom' ? { size: customSize } : {}) })}`;
   },
+  /** Items standing where a booth door opens; used by the checks. */
+  blockingDoors: () => api.pods().flatMap((p) => itemsGroup.children.filter((o) => o !== p && overlaps(shapeOf(o), doorZone(p))).map((o) => o.userData.type)),
   setLighting: (id) => applyLighting(id),
   loadRoom: (id) => loadRoom(id),
   /** Size of the room in metres, { W, D, H }. */

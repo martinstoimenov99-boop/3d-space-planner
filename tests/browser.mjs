@@ -122,6 +122,7 @@ const parts = {
     // corners of every item must be inside the room
     const outside = () => page.evaluate(() => { const { W, D } = teevko.roomSize(); return teevko.scene.children.flatMap((g) => g.children).filter((o) => o.userData.isItem).filter((o) => { const [w, d] = o.userData.footprint, c = Math.abs(Math.cos(o.rotation.y)), s = Math.abs(Math.sin(o.rotation.y)); return Math.abs(o.position.x) + (c * w + s * d) / 2 > W / 2 + 0.3 || Math.abs(o.position.z) + (s * w + c * d) / 2 > D / 2 + 0.3; }).length; });
     check('own room: shrinking keeps the booth, nothing overlaps or sticks out', !(await overlapping(page)).length && !(await outside()) && await page.evaluate(() => teevko.pods().length) === 1, { ...(await size()), items: await page.evaluate(() => teevko.snapshot().length) });
+    check('own room: nothing is left in front of the booth door', !(await page.evaluate(() => teevko.blockingDoors())).length, await page.evaluate(() => teevko.blockingDoors()));
     await set('H', '2.1'); check('own room: a low ceiling is flagged', /does not fit under a 2.1 m/.test(await page.textContent('#roomHint')));
     await set('H', '2.6'); check('own room: a normal ceiling is not', !/not fit/.test(await page.textContent('#roomHint')));
     await set('W', '500'); check('own room: limited to 20 m', (await size()).W === 20 && await page.inputValue('#roomW') === '20');
