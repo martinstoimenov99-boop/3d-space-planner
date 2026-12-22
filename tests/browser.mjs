@@ -47,7 +47,7 @@ const overlapping = (page) => page.evaluate(() => teevko.overlapping());
 
 const fill = async (p) => { await p.click('#ctaBtn'); await p.fill('[name=name]', 'Test Person'); await p.fill('[name=email]', 'test@example.com'); await p.fill('[name=company]', 'Example Ltd'); };
 
-// Each part has its own browser and depends on no other part, so they run side by side.
+// Each part has its own browser and depends on no other part, so they can run side by side.
 const parts = {
   async layout(browser) {
     const page = await open(browser, URL_KEY);
@@ -155,10 +155,14 @@ const parts = {
   },
 };
 const only = process.argv.slice(2);
-await Promise.all(Object.entries(parts).filter(([n]) => !only.length || only.includes(n)).map(async ([name, run]) => {
-  const browser = await launch();
-  try { await run(browser); } catch (e) { check(`${name} ran to the end`, false, e.message.split('\n')[0]); }
-  await browser.close();
+const queue = Object.entries(parts).filter(([n]) => !only.length || only.includes(n));
+// Three at a time: without a graphics card, more than that starve each other and time out.
+await Promise.all([1, 2, 3].map(async () => {
+  for (let next; (next = queue.shift());) {
+    const [name, run] = next, browser = await launch();
+    try { await run(browser); } catch (e) { check(`${name} ran to the end`, false, e.message.split('\n')[0]); }
+    await browser.close();
+  }
 }));
 await Promise.all(servers.map((s) => s.close()));
 console.log(failed ? `${failed} check(s) failed` : 'all checks passed');
