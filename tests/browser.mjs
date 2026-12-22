@@ -47,7 +47,7 @@ const overlapping = (page) => page.evaluate(() => teevko.overlapping());
 
 const fill = async (p) => { await p.click('#ctaBtn'); await p.fill('[name=name]', 'Test Person'); await p.fill('[name=email]', 'test@example.com'); await p.fill('[name=company]', 'Example Ltd'); };
 
-// Each part has its own browser and depends on no other part, so they run side by side.
+// Each part has its own browser and depends on no other part, so they can run side by side.
 const parts = {
   async layout(browser) {
     const page = await open(browser, URL_KEY);
@@ -58,7 +58,10 @@ const parts = {
     check('office starts without overlaps', !(await overlapping(page)).length, await overlapping(page));
     await page.evaluate(() => teevko.loadRoom('hotel'));
     check('hotel starts without overlaps', !(await overlapping(page)).length, await overlapping(page));
-    await page.evaluate(() => teevko.loadRoom('office'));
+    // ---- switching rooms must free what the old room used (one drawn frame each uploads it to the GPU)
+    const visit = (id) => page.evaluate((id) => { teevko.loadRoom(id); teevko.renderer.render(teevko.scene, teevko.camera); return teevko.renderer.info.memory.geometries; }, id);
+    const first = await visit('office'); await visit('hotel'); const again = await visit('office');
+    check('switching rooms does not pile up memory', again <= first * 1.05, { first, again });
   },
   async dragging(browser) {
     const page = await open(browser, URL_KEY);
@@ -152,10 +155,14 @@ const parts = {
   },
 };
 const only = process.argv.slice(2);
-await Promise.all(Object.entries(parts).filter(([n]) => !only.length || only.includes(n)).map(async ([name, run]) => {
-  const browser = await launch();
-  try { await run(browser); } catch (e) { check(`${name} ran to the end`, false, e.message.split('\n')[0]); }
-  await browser.close();
+const queue = Object.entries(parts).filter(([n]) => !only.length || only.includes(n));
+// Three at a time: without a graphics card, more than that starve each other and time out.
+await Promise.all([1, 2, 3].map(async () => {
+  for (let next; (next = queue.shift());) {
+    const [name, run] = next, browser = await launch();
+    try { await run(browser); } catch (e) { check(`${name} ran to the end`, false, e.message.split('\n')[0]); }
+    await browser.close();
+  }
 }));
 await Promise.all(servers.map((s) => s.close()));
 console.log(failed ? `${failed} check(s) failed` : 'all checks passed');

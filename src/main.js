@@ -23,7 +23,10 @@ const $ = (id) => document.getElementById(id);
 // ---------------------------------------------------------------- renderer
 const canvas = $('viewport');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+// ambient occlusion: toggle with ?ao=0
+const useAO = params.has('ao') ? params.get('ao') !== '0' : !matchMedia('(pointer: coarse)').matches; // off on phones/tablets by default
+// It costs a lot per pixel. 1.5 with smoothed edges is faster than 2 without (Apple M1: 51 against 66 ms a frame).
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, useAO ? 1.5 : 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -45,9 +48,9 @@ controls.minDistance = 1.2;
 controls.maxDistance = 26;
 controls.target.set(-1.5, 1.1, 1);
 
-// post-processing: ambient occlusion for contact shadows (toggle with ?ao=0)
-const useAO = params.has('ao') ? params.get('ao') !== '0' : !matchMedia('(pointer: coarse)').matches; // off on phones/tablets by default
-const composer = new EffectComposer(renderer);
+// post-processing: ambient occlusion for contact shadows
+// Without samples the ambient-occlusion pass loses the canvas's edge smoothing.
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
 composer.addPass(new RenderPass(scene, camera));
 const gtao = new GTAOPass(scene, camera, 1, 1);
 gtao.updateGtaoMaterial({ radius: 0.35, distanceExponent: 1.5, thickness: 1.0, scale: 1.0, samples: 16 });
@@ -199,6 +202,7 @@ function rotateSelected(deg) {
 function deleteSelected() {
   if (!selected) return;
   itemsGroup.remove(selected);
+  release(selected);
   if (selected === lastPod) lastPod = itemsGroup.children.find((o) => o.userData.type === 'pod') || null;
   select(null);
 }
@@ -215,8 +219,16 @@ function duplicateSelected() {
 }
 
 // ---------------------------------------------------------------- rooms & lighting
+/** Free the GPU memory of a removed object. Shared textures stay cached. */
+function release(root) {
+  root.traverse((o) => {
+    o.geometry?.dispose();
+    for (const m of [o.material].flat()) m?.dispose();
+  });
+}
 function loadRoom(id, design = null) {
-  if (room) { scene.remove(room.group); }
+  if (room) { scene.remove(room.group); release(room.group); }
+  release(itemsGroup);
   itemsGroup.clear();
   select(null);
   room = ROOMS[id].build();
