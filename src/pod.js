@@ -9,7 +9,7 @@ const find = (list, id) => list.find((f) => f.id === id) || list[0];
 
 /**
  * Parametric Teevko One. Origin = floor centre, door faces +Z.
- * Dimensions come from CONFIG.pod (official: 1.20 × 1.20 × 2.45 m, interior height 2.04 m).
+ * Dimensions come from CONFIG.pod (1.20 × 1.20 × 2.25 m, interior height 2.04 m).
  */
 export function createPod(opts = {}) {
   const P = CONFIG.pod;
@@ -35,7 +35,7 @@ export function createPod(opts = {}) {
 
   const t = 0.05;                 // wall thickness (40 mm panel + finish)
   const feet = 0.035;             // levelling feet / castor clearance
-  const floorTop = feet + 0.07;   // interior floor surface
+  const floorTop = feet + 0.05;   // interior floor surface
   const ceil = Math.min(floorTop + IH, H - 0.12);
 
   // ---------- shell ----------
@@ -69,7 +69,7 @@ export function createPod(opts = {}) {
 
   // ---------- front fascia with rounded opening ----------
   const fw = W - 2 * R, fh = H - feet - 2 * R;
-  const oW = W - 0.2, oBot = floorTop + 0.02, oTop = H - 0.17, oH = oTop - oBot, oR = 0.13;
+  const oW = W - 0.2, oBot = floorTop + 0.02, oTop = H - 0.11, oH = oTop - oBot, oR = 0.13;
   const fascia = new THREE.Shape();
   fascia.moveTo(-fw / 2, feet + R); fascia.lineTo(fw / 2, feet + R); fascia.lineTo(fw / 2, H - R);
   fascia.lineTo(-fw / 2, H - R); fascia.lineTo(-fw / 2, feet + R);
@@ -78,10 +78,11 @@ export function createPod(opts = {}) {
   g.add(mesh(fasciaGeo, fasciaMat, 0, 0, D / 2 - 0.05));
 
   // dark header band behind the glass at the top of the opening (logo sits on it, like the renders)
+  const hdrBot = oTop - 0.135;
   const hdr = new THREE.Shape();
-  hdr.moveTo(-oW / 2, ceil); hdr.lineTo(oW / 2, ceil); hdr.lineTo(oW / 2, oTop - oR);
+  hdr.moveTo(-oW / 2, hdrBot); hdr.lineTo(oW / 2, hdrBot); hdr.lineTo(oW / 2, oTop - oR);
   hdr.quadraticCurveTo(oW / 2, oTop, oW / 2 - oR, oTop); hdr.lineTo(-oW / 2 + oR, oTop);
-  hdr.quadraticCurveTo(-oW / 2, oTop, -oW / 2, oTop - oR); hdr.lineTo(-oW / 2, ceil);
+  hdr.quadraticCurveTo(-oW / 2, oTop, -oW / 2, oTop - oR); hdr.lineTo(-oW / 2, hdrBot);
   g.add(mesh(new THREE.ShapeGeometry(hdr, 12), fasciaMat, 0, 0, D / 2 + 0.001));
 
   // ---------- interior ----------
@@ -160,7 +161,7 @@ export function createPod(opts = {}) {
   door.add(mesh(new THREE.ExtrudeGeometry(edgeShape, { depth: 0.012, bevelEnabled: false, curveSegments: 12 }), M.std('#8fa29b', 0.2, 0, { transparent: true, opacity: 0.6 })));
   // logo printed on the glass
   const logo = createLogoMesh(CONFIG.brand.logo.podGlassWidth ?? 0.3);
-  logo.position.set(dW / 2, (ceil + oTop) / 2 - 0.005, 0.0135);
+  logo.position.set(dW / 2, (hdrBot + oTop) / 2 - 0.005, 0.0135);
   logo.renderOrder = 3; door.add(logo);
   // corner crop marks
   const markMat = new THREE.MeshBasicMaterial({ color: '#e8e8e8', transparent: true, opacity: 0.8, depthWrite: false });

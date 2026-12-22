@@ -10,7 +10,8 @@ function item(type, label, g) {
   shadowAll(g);
   const bb = new THREE.Box3().setFromObject(g);
   const size = bb.getSize(new THREE.Vector3());
-  g.userData = { isItem: true, type, label, footprint: [size.x, size.z] };
+  const mid = bb.getCenter(new THREE.Vector3());
+  g.userData = { isItem: true, type, label, footprint: [size.x, size.z], center: [mid.x, mid.z] };
   g.name = label;
   return g;
 }
@@ -119,7 +120,9 @@ export function plant(height = 1.5, seed = 1) {
       g.add(leaf);
     }
   }
-  return item('plant', 'Plant', g);
+  const it = item('plant', 'Plant', g);
+  it.userData.solid = [0.5, 0.5]; // leaves may brush against things, the pot may not
+  return it;
 }
 
 export function shelf() {

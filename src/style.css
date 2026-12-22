@@ -77,12 +77,27 @@ kbd { background: var(--beige); border-radius: 4px; padding: 0 4px; font-size: 1
 .muted { color: var(--muted); font-size: 13px; margin: 0 0 6px; }
 .tiny { font-size: 11px; }
 
-/* mobile / narrow iframe: bottom sheet */
+[hidden] { display: none !important; }
+.hp { position: absolute; left: -9999px; }
+.form-error { font-size: 13px; color: #b3261e; margin: 8px 0 0; }
+.form-error a { color: inherit; }
+
+/* mobile / narrow iframe: bottom sheet that closes to a bar with the quote button */
 @media (max-width: 720px) {
-  .panel { top: auto; left: 8px; right: 8px; bottom: 8px; width: auto; max-height: 52vh; }
-  .panel.collapsed { transform: translateY(calc(100% - 58px)); }
-  .panel.collapsed .panel-body, .panel.collapsed .cta { visibility: visible; }
-  #panelToggle { transform: rotate(90deg); }
+  .panel { top: auto; left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); width: auto; max-height: 56vh; transition: none; }
+  .panel.collapsed { transform: none; }
+  .panel.collapsed .panel-body { display: none; }
+  .panel.collapsed .cta { visibility: visible; }
+  .panel-head { padding: 8px 10px 8px 16px; }
+  .brand .brand-logo { height: 20px; }
+  .icon-btn { width: auto; height: 44px; padding: 0 16px; font: inherit; font-size: 14px; font-weight: 600; }
+  .cta { display: flex; align-items: center; gap: 12px; padding: 8px 10px 10px 16px; }
+  .cta-text { margin: 0; flex: 1; font-size: 11.5px; line-height: 1.35; }
+  .cta .btn { width: auto; min-height: 44px; font-size: 14px; }
+  .btn, .seg button, select { min-height: 40px; }
+  .sw { width: 44px; height: 44px; }
   .lib { grid-template-columns: repeat(4, 1fr); }
+  .toast { top: calc(14px + env(safe-area-inset-top)); bottom: auto; width: max-content; max-width: 92vw; }
+  .dlg input, .dlg textarea { font-size: 16px; } /* smaller text makes iPhones zoom in */
 }
 body.embed .panel-head small { display: none; }

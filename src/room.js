@@ -12,6 +12,9 @@ function wallEntry(obj, normal, point) {
   return { obj, normal: new THREE.Vector3(...normal), point: new THREE.Vector3(...point) };
 }
 
+/** Floor rectangle of a partition, for collision checks (see placement.js). */
+const partitionShape = (x, z, len, axis) => ({ x, z, hw: axis === 'x' ? len / 2 : 0.025, hd: axis === 'x' ? 0.025 : len / 2, rot: 0 });
+
 /** Black-framed glass partition along X or Z. */
 function glassPartition(len, h, axis = 'x', { door = null } = {}) {
   const g = new THREE.Group();
@@ -144,7 +147,12 @@ export function buildOffice() {
 
   const skies = [back.userData.sky, right.userData.sky];
   return {
-    id: 'office', group: g, walls, ceiling, size: { W, D, H },
+    id: 'office', group: g,
+    obstacles: [
+      partitionShape((mrX0 + mrX1) / 2, mrZ1, mrX1 - mrX0, 'x'), partitionShape(mrX1, (mrZ0 + mrZ1) / 2, mrZ1 - mrZ0, 'z'),
+      partitionShape(4.4, -D / 2 + 1.8, 3.6, 'z'), partitionShape(6.2, -D / 2 + 3.6, 3.6, 'x'),
+    ],
+    walls, ceiling, size: { W, D, H },
     bounds: { minX: -W / 2 + 0.05, maxX: W / 2 - 0.05, minZ: -D / 2 + 0.05, maxZ: D / 2 - 0.05 },
     sun: { dir: new THREE.Vector3(8, 5, -3.5).normalize() },
     areaLights, skies, skyMeshes: [back.userData.skyMesh, right.userData.skyMesh], stripMat: ceiling.userData.stripMat,
@@ -200,7 +208,7 @@ export function buildHotel() {
   ceiling.traverse((o) => { if (o.isMesh) o.castShadow = false; });
   right.traverse((o) => { if (o.isMesh && o.geometry.type === 'PlaneGeometry') { o.castShadow = false; o.receiveShadow = false; } });
   return {
-    id: 'hotel', group: g, walls, ceiling, size: { W, D, H },
+    id: 'hotel', group: g, obstacles: [], walls, ceiling, size: { W, D, H },
     bounds: { minX: -W / 2 + 0.05, maxX: W / 2 - 0.05, minZ: -D / 2 + 0.05, maxZ: D / 2 - 0.05 },
     sun: { dir: new THREE.Vector3(7, 6, 1).normalize() },
     areaLights, skies: [right.userData.sky], skyMeshes: [right.userData.skyMesh], stripMat: ceiling.userData.stripMat,

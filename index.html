@@ -91,11 +91,11 @@
       </footer>
     </aside>
 
-    <div id="toast" class="toast" hidden></div>
+    <div id="toast" class="toast" role="status" hidden></div>
     <div id="rec" class="rec" hidden>● REC <span id="recT">0.0</span>s</div>
 
     <dialog id="leadDlg" class="dlg">
-      <form method="dialog" id="leadForm">
+      <form id="leadForm">
         <h2 id="dlgTitle">Get a quote</h2>
         <p class="muted" id="dlgSub"></p>
         <label>Name<input name="name" required autocomplete="name" /></label>
@@ -103,12 +103,19 @@
         <label>Company<input name="company" autocomplete="organization" /></label>
         <label>Number of booths<input name="qty" type="number" min="1" value="1" /></label>
         <label>Message<textarea name="message" rows="2" placeholder="Office location, timeline…"></textarea></label>
-        <p class="muted tiny">Your current layout and finishes are attached to the request. Demo: nothing is sent yet; the request is saved in this browser only.</p>
+        <div class="hp" aria-hidden="true"><input name="website" tabindex="-1" autocomplete="off" /></div>
+        <p class="muted tiny">Your layout and finishes are sent with the request. We use these details only to reply about it.</p>
+        <p class="form-error" id="leadError" role="alert" hidden>Something went wrong and your request wasn't sent. Please try again, or email us at <a href="mailto:hello@teevko.com">hello@teevko.com</a>.</p>
         <div class="row end">
           <button type="button" class="btn ghost" id="dlgCancel">Cancel</button>
-          <button type="submit" class="btn primary" value="ok">Request quote</button>
+          <button type="submit" class="btn primary" id="leadSend">Request quote</button>
         </div>
       </form>
+      <div id="leadDone" role="status" hidden>
+        <h2>Request sent</h2>
+        <p class="muted" id="leadDoneText"></p>
+        <div class="row end"><button type="button" class="btn primary" id="leadDoneClose">Back to the planner</button></div>
+      </div>
     </dialog>
   </div>
   <script type="module" src="/src/main.js"></script>

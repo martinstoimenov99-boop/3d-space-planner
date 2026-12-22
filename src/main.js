@@ -12,6 +12,9 @@ import { LIBRARY } from './furniture.js';
 import { ROOMS } from './room.js';
 import { skyTexture } from './textures.js';
 import { exportImage, recordOrbitVideo, downloadBlob } from './export.js';
+import { clampToBounds, findFree, overlaps } from './placement.js';
+import { encodeDesign, decodeDesign } from './share.js';
+import { describePods, sendLead } from './lead.js';
 import { logoImages, logoReady, mountHeaderLogo } from './brand.js';
 
 const params = new URLSearchParams(location.search);
@@ -76,6 +79,7 @@ let podFinish = {
   exterior: params.get('finish') || CONFIG.pod.defaults.exterior,
   felt: params.get('felt') || CONFIG.pod.defaults.felt,
   wood: params.get('wood') || CONFIG.pod.defaults.wood,
+  ledStrip: CONFIG.pod.defaults.ledStrip,
 };
 
 // selection indicator (floor brackets)
@@ -103,17 +107,49 @@ function setSelBox(obj) {
 }
 
 // ---------------------------------------------------------------- items
-function halfExtents(obj) {
-  const [w, d] = obj.userData.footprint;
-  const c = Math.abs(Math.cos(obj.rotation.y)), s = Math.abs(Math.sin(obj.rotation.y));
-  return [c * w / 2 + s * d / 2, s * w / 2 + c * d / 2];
+// ---- collisions: items may not overlap each other or the glass partitions
+const seatOK = (a, b) => a === 'chair' && (b === 'desk' || b === 'meeting'); // chairs tuck under tables
+function shapeOf(obj, x = obj.position.x, z = obj.position.z) {
+  const u = obj.userData, [w, d] = u.solid || u.footprint, [cx, cz] = u.solid ? [0, 0] : u.center || [0, 0];
+  const c = Math.cos(obj.rotation.y), s = Math.sin(obj.rotation.y);
+  return { x: x + cx * c + cz * s, z: z - cx * s + cz * c, hw: w / 2, hd: d / 2, rot: obj.rotation.y };
 }
-
+function obstaclesFor(obj) {
+  const t = obj.userData.type;
+  return [
+    ...room.obstacles,
+    ...itemsGroup.children.filter((o) => o !== obj && !seatOK(t, o.userData.type) && !seatOK(o.userData.type, t)).map((o) => shapeOf(o)),
+  ];
+}
 function clampToRoom(obj) {
-  if (!room) return;
-  const b = room.bounds, [hx, hz] = halfExtents(obj);
-  obj.position.x = THREE.MathUtils.clamp(obj.position.x, b.minX + hx, b.maxX - hx);
-  obj.position.z = THREE.MathUtils.clamp(obj.position.z, b.minZ + hz, b.maxZ - hz);
+  const off = shapeOf(obj, 0, 0), p = clampToBounds(shapeOf(obj), room.bounds);
+  obj.position.x = p.x - off.x; obj.position.z = p.z - off.z;
+}
+/** Move `obj` to the free spot nearest (x, z). Returns 'ok', 'moved' (had to pick another spot) or 'blocked' (stays put). */
+function placeNear(obj, x, z, radius, before = obj.parent && shapeOf(obj)) {
+  const here = shapeOf(obj, 0, 0); // offset between the item's origin and the centre of its footprint
+  const obstacles = obstaclesFor(obj);
+  const now = shapeOf(obj);
+  // something it already overlaps (e.g. from an old link) must not trap it
+  const solid = before ? obstacles.filter((o) => !overlaps(before, o)) : obstacles;
+  const spot = findFree({ ...now, x: x + here.x, z: z + here.z }, solid, room.bounds, { step: Math.min(snap.step, 0.1), radius, from: obj.parent ? now : null });
+  if (!spot) return 'blocked';
+  obj.position.x = spot.x - here.x; obj.position.z = spot.z - here.z;
+  return spot.moved ? 'moved' : 'ok';
+}
+let warnTimer = 0;
+function warnBlocked(on, ms = 0) {
+  selMat.color.set(on ? '#d0342c' : CONFIG.brand.colors.ink);
+  clearTimeout(warnTimer);
+  if (on && ms) warnTimer = setTimeout(() => warnBlocked(false), ms);
+}
+/** Add a new item at the nearest free spot, or say so when the room is full. */
+function addNear(obj, x, z, rotDeg, message) {
+  obj.rotation.y = THREE.MathUtils.degToRad(rotDeg);
+  if (placeNear(obj, x, z, Math.max(room.size.W, room.size.D)) === 'blocked') { toast('No free space left for this in the room'); return; }
+  addItem(obj, obj.position.x, obj.position.z, rotDeg);
+  select(obj);
+  if (message) toast(message);
 }
 
 function snapValue(v) { return snap.on ? Math.round(v / snap.step) * snap.step : v; }
@@ -143,6 +179,7 @@ function spawnPoint() {
 
 function select(obj) {
   selected = obj;
+  warnBlocked(false);
   setSelBox(obj);
   $('selName').textContent = obj ? obj.userData.label + (obj.userData.type === 'pod' ? ` · ${Math.round(obj.userData.footprint[0] * 100)} × ${Math.round(obj.userData.footprint[1] * 100)} cm` : '') : 'nothing';
   for (const id of ['rotL', 'rotR', 'dup', 'del']) $(id).disabled = !obj;
@@ -151,8 +188,12 @@ function select(obj) {
 
 function rotateSelected(deg) {
   if (!selected) return;
+  const before = selected.rotation.y, shape = shapeOf(selected);
   selected.rotation.y += THREE.MathUtils.degToRad(deg);
-  clampToRoom(selected);
+  const { x, z } = selected.position;
+  if (placeNear(selected, x, z, 0.6, shape) !== 'blocked') return;
+  selected.rotation.y = before;
+  warnBlocked(true, 700); toast('Not enough space to turn here');
 }
 
 function deleteSelected() {
@@ -168,23 +209,28 @@ function duplicateSelected() {
   let copy;
   if (u.type === 'pod') copy = createPod({ state: { ...u.state } });
   else copy = LIBRARY.find((l) => l.type === u.type).make();
-  addItem(copy, selected.position.x + 0.6, selected.position.z + 0.6, THREE.MathUtils.radToDeg(selected.rotation.y));
-  select(copy);
+  // aim for the spot right beside the original
+  const r = selected.rotation.y, w = u.footprint[0];
+  addNear(copy, selected.position.x + Math.cos(r) * w, selected.position.z - Math.sin(r) * w, THREE.MathUtils.radToDeg(r));
 }
 
 // ---------------------------------------------------------------- rooms & lighting
-function loadRoom(id) {
+function loadRoom(id, design = null) {
   if (room) { scene.remove(room.group); }
   itemsGroup.clear();
   select(null);
   room = ROOMS[id].build();
   scene.add(room.group);
-  for (const [type, x, z, r] of room.layout) {
-    const lib = LIBRARY.find((l) => l.type === type);
-    if (lib) addItem(lib.make(), x, z, r);
+  lastPod = null;
+  if (design) {
+    for (const i of design.items) addItem(i.type === 'pod' ? createPod({ state: { ...i.finish } }) : LIBRARY.find((l) => l.type === i.type).make(), i.x, i.z, i.rotDeg);
+  } else {
+    for (const [type, x, z, r] of room.layout) {
+      const lib = LIBRARY.find((l) => l.type === type);
+      if (lib) addItem(lib.make(), x, z, r);
+    }
+    addItem(makePod(), room.pod.x, room.pod.z, room.pod.rot);
   }
-  const pod = addItem(makePod(), room.pod.x, room.pod.z, room.pod.rot);
-  lastPod = pod;
   const ext = Math.max(room.size.W, room.size.D) * 0.65;
   Object.assign(sun.shadow.camera, { left: -ext, right: ext, top: ext, bottom: -ext, near: 1, far: 60 });
   sun.shadow.camera.updateProjectionMatrix();
@@ -253,7 +299,7 @@ function cameraPreset(name) {
 function setCamera(name, instant = false) {
   const to = cameraPreset(name);
   if (!to) return;
-  if (instant) { camera.position.copy(to.pos); controls.target.copy(to.target); controls.update(); }
+  if (instant) { camAnim.t = 1; camera.position.copy(to.pos); controls.target.copy(to.target); controls.update(); }
   else { camAnim.from = { pos: camera.position.clone(), target: controls.target.clone() }; camAnim.to = to; camAnim.t = 0; }
   markSeg('camSeg', name);
 }
@@ -280,8 +326,16 @@ function pickItem(e) {
   }
   return null;
 }
-function floorPoint(e) {
-  setNdc(e);
+const projected = new THREE.Vector3();
+/** Where an item's base (its floor centre) sits on screen, in client pixels. */
+function baseOnScreen(obj) {
+  const r = canvas.getBoundingClientRect();
+  projected.copy(obj.position).setY(0).project(camera);
+  return { x: r.left + ((projected.x + 1) / 2) * r.width, y: r.top + ((1 - projected.y) / 2) * r.height };
+}
+/** Floor point under a screen position, or null when that is above the horizon. */
+function floorPoint(clientX, clientY) {
+  setNdc({ clientX, clientY });
   raycaster.setFromCamera(ndc, camera);
   const p = new THREE.Vector3();
   return raycaster.ray.intersectPlane(floorPlane, p) ? p : null;
@@ -293,22 +347,20 @@ canvas.addEventListener('pointerdown', (e) => {
   const hit = pickItem(e);
   if (hit) {
     select(hit);
-    const p = floorPoint(e);
-    if (p) {
-      drag = { obj: hit, offset: hit.position.clone().sub(p).setY(0), id: e.pointerId };
-      controls.enabled = false;
-      canvas.setPointerCapture(e.pointerId);
-      grid.visible = snap.on;
-    }
+    // Drag by the base: the base follows the pointer 1:1 on screen wherever the item was grabbed.
+    const b = baseOnScreen(hit);
+    drag = { obj: hit, dx: b.x - e.clientX, dy: b.y - e.clientY, id: e.pointerId, moved: false };
+    controls.enabled = false;
+    canvas.setPointerCapture(e.pointerId);
   }
 });
 canvas.addEventListener('pointermove', (e) => {
   if (drag) {
-    const p = floorPoint(e);
+    if (!drag.moved && downAt && Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) < 4) return; // a click, not a drag
+    drag.moved = true; grid.visible = snap.on;
+    const p = floorPoint(e.clientX + drag.dx, e.clientY + drag.dy);
     if (!p) return;
-    drag.obj.position.x = snapValue(p.x + drag.offset.x);
-    drag.obj.position.z = snapValue(p.z + drag.offset.z);
-    clampToRoom(drag.obj);
+    warnBlocked(placeNear(drag.obj, snapValue(p.x), snapValue(p.z), 1.5) !== 'ok');
     canvas.style.cursor = 'grabbing';
   } else {
     canvas.style.cursor = pickItem(e) ? 'grab' : 'default';
@@ -317,6 +369,7 @@ canvas.addEventListener('pointermove', (e) => {
 function endDrag(e) {
   if (drag) { try { canvas.releasePointerCapture(drag.id); } catch {} }
   else if (downAt && Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) < 4 && !pickItem(e)) select(null);
+  if (drag) warnBlocked(false);
   drag = null; downAt = null; controls.enabled = true; grid.visible = false;
 }
 canvas.addEventListener('pointerup', endDrag);
@@ -324,6 +377,7 @@ canvas.addEventListener('pointercancel', endDrag);
 
 window.addEventListener('keydown', (e) => {
   if (e.target.closest('input, textarea, select, dialog')) return;
+  if (e.metaKey || e.ctrlKey || e.altKey) return; // leave browser shortcuts such as Cmd+D alone
   const k = e.key.toLowerCase();
   if (k === 'r') rotateSelected(e.shiftKey ? -CONFIG.scene.rotateStep : CONFIG.scene.rotateStep);
   else if (k === 'delete' || k === 'backspace') deleteSelected();
@@ -331,9 +385,9 @@ window.addEventListener('keydown', (e) => {
   else if (k === 'escape') select(null);
   else if (['arrowleft', 'arrowright', 'arrowup', 'arrowdown'].includes(k) && selected) {
     const s = snap.on ? snap.step : 0.05;
-    if (k === 'arrowleft') selected.position.x -= s; if (k === 'arrowright') selected.position.x += s;
-    if (k === 'arrowup') selected.position.z -= s; if (k === 'arrowdown') selected.position.z += s;
-    clampToRoom(selected); e.preventDefault();
+    const dx = k === 'arrowleft' ? -s : k === 'arrowright' ? s : 0, dz = k === 'arrowup' ? -s : k === 'arrowdown' ? s : 0;
+    if (placeNear(selected, selected.position.x + dx, selected.position.z + dz, 0) === 'blocked') warnBlocked(true, 400);
+    e.preventDefault();
   }
 });
 
@@ -379,6 +433,15 @@ function toast(msg, ms = 2600) {
   clearTimeout(toast._t); toast._t = setTimeout(() => (t.hidden = true), ms);
 }
 
+// On phones the closed panel is a bottom bar that keeps the price and quote button in view.
+const narrow = matchMedia('(max-width: 720px)');
+function syncPanel() {
+  const closed = $('panel').classList.contains('collapsed'), b = $('panelToggle');
+  b.textContent = narrow.matches ? (closed ? 'Options' : 'Close') : closed ? '⟩' : '⟨';
+  b.title = closed ? 'Show options' : 'Hide options';
+  b.setAttribute('aria-label', b.title); b.setAttribute('aria-expanded', String(!closed));
+}
+
 function initUI() {
   const B = CONFIG.brand;
   const root = document.documentElement.style;
@@ -391,7 +454,9 @@ function initUI() {
   $('ctaText').textContent = CONFIG.cta.subtitle; $('ctaBtn').textContent = CONFIG.cta.button;
   $('dlgTitle').textContent = CONFIG.cta.title; $('dlgSub').textContent = CONFIG.cta.subtitle;
   if (params.get('embed') === '1') document.body.classList.add('embed');
-  if (params.get('ui') === '0' || innerWidth <= 720) { $('panel').classList.add('collapsed'); $('panelToggle').textContent = '⟩'; }
+  if (params.get('ui') === '0' || narrow.matches) $('panel').classList.add('collapsed');
+  syncPanel();
+  narrow.addEventListener('change', () => { syncPanel(); resize(); });
 
   seg('roomSeg', Object.entries(ROOMS).map(([k, v]) => [k, v.label]), (k) => loadRoom(k));
   seg('lightSeg', Object.entries(CONFIG.lighting).map(([k, v]) => [k, v.label]), (k) => applyLighting(k));
@@ -404,12 +469,12 @@ function initUI() {
   for (const l of LIBRARY) {
     const b = document.createElement('button');
     b.innerHTML = `<span class="ic">${l.icon}</span>${l.label}`;
-    b.onclick = () => { const [x, z] = spawnPoint(); select(addItem(l.make(), x, z, 0)); toast(`${l.label} added · drag to place`); };
+    b.onclick = () => { const [x, z] = spawnPoint(); addNear(l.make(), x, z, 0, `${l.label} added · drag to place`); };
     lib.appendChild(b);
   }
-  $('addPod').onclick = () => { const [x, z] = spawnPoint(); select(addItem(makePod(), x, z, 0)); toast('Teevko One added · drag to place, R to rotate'); };
+  $('addPod').onclick = () => { const [x, z] = spawnPoint(); addNear(makePod(), x, z, 0, 'Teevko One added · drag to place'); };
   $('toggleDoor').onclick = () => { const p = selected?.userData.type === 'pod' ? selected : lastPod; if (p) { p.userData.setDoor(!p.userData.state.doorOpen); syncPodUI(); } };
-  $('ledToggle').onchange = (e) => { const p = selected?.userData.type === 'pod' ? selected : lastPod; if (p) p.userData.setLed(e.target.checked); };
+  $('ledToggle').onchange = (e) => { const p = selected?.userData.type === 'pod' ? selected : lastPod; podFinish.ledStrip = e.target.checked; if (p) p.userData.setLed(e.target.checked); };
   $('rotL').onclick = () => rotateSelected(-CONFIG.scene.rotateStep);
   $('rotR').onclick = () => rotateSelected(CONFIG.scene.rotateStep);
   $('del').onclick = deleteSelected;
@@ -418,9 +483,9 @@ function initUI() {
   $('snapStep').onchange = (e) => (snap.step = parseFloat(e.target.value));
   $('snapStep').value = String(snap.step);
   $('panelToggle').onclick = () => {
-    const c = $('panel').classList.toggle('collapsed');
-    $('panelToggle').textContent = c ? '⟩' : '⟨';
-    setTimeout(resize, 260);
+    $('panel').classList.toggle('collapsed');
+    syncPanel();
+    setTimeout(resize, narrow.matches ? 0 : 260);
   };
 
   $('exportImg').onclick = async () => {
@@ -444,17 +509,29 @@ function initUI() {
   };
 
   const dlg = $('leadDlg');
-  $('ctaBtn').onclick = () => dlg.showModal();
+  const form = $('leadForm'), sendBtn = $('leadSend'), problem = $('leadError'), done = $('leadDone');
+  let sending = false;
+  $('ctaBtn').onclick = () => { form.hidden = false; done.hidden = true; problem.hidden = true; dlg.showModal(); };
   $('dlgCancel').onclick = () => dlg.close();
-  $('leadForm').addEventListener('submit', (e) => {
-    const data = Object.fromEntries(new FormData(e.target).entries());
-    const lead = { ...data, createdAt: new Date().toISOString(), room: room.id, lighting: lightingId, design: api.snapshot() };
-    const all = JSON.parse(localStorage.getItem('teevko.leads') || '[]');
-    all.push(lead); localStorage.setItem('teevko.leads', JSON.stringify(all));
-    console.info('[Teevko lead captured locally]', lead);
-    if (CONFIG.cta.postMessageOrigin && window.parent !== window) window.parent.postMessage({ type: 'teevko:lead', lead }, CONFIG.cta.postMessageOrigin);
-    toast(`Thanks ${data.name?.split(' ')[0] || ''}! We'll be in touch at ${data.email}.`, 4000);
-    e.target.reset();
+  $('leadDoneClose').onclick = () => dlg.close();
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (sending) return;
+    const { website, ...data } = Object.fromEntries([...new FormData(form)].map(([k, v]) => [k, String(v).trim()]));
+    const lead = { ...data, room: ROOMS[room.id].label, booth_finishes: describePods(api.snapshot()), design_link: api.designLink() };
+    sending = true; sendBtn.disabled = true; sendBtn.textContent = 'Sending…'; problem.hidden = true;
+    try {
+      if (!website) { // hidden field: only bots fill it in
+        await sendLead(lead);
+        if (CONFIG.cta.postMessageOrigin && window.parent !== window) window.parent.postMessage({ type: 'teevko:lead', lead }, CONFIG.cta.postMessageOrigin);
+      }
+      $('leadDoneText').textContent = `Thank you, ${data.name}. We will reply to ${data.email}.`;
+      form.reset(); form.hidden = true; done.hidden = false; $('leadDoneClose').focus();
+    } catch (err) {
+      console.error('[Teevko] quote request not sent:', err);
+      problem.hidden = false; // what was typed stays in the form
+    }
+    sending = false; sendBtn.disabled = false; sendBtn.textContent = 'Request quote';
   });
 }
 
@@ -481,7 +558,7 @@ function resize() {
   const panel = $('panel');
   const open = !panel.classList.contains('collapsed');
   if (w > 720 && open) camera.setViewOffset(w, h, -(panel.offsetWidth + 14) / 2, 0, w, h);
-  else if (w <= 720) camera.setViewOffset(w, h, 0, (open ? panel.offsetHeight : 58) / 2, w, h); // bottom sheet
+  else if (w <= 720) camera.setViewOffset(w, h, 0, panel.offsetHeight / 2, w, h); // bottom sheet or bar
   else camera.clearViewOffset();
   camera.updateProjectionMatrix();
 }
@@ -519,6 +596,10 @@ const api = {
   snapshot() {
     return itemsGroup.children.map((o) => ({ type: o.userData.type, x: +o.position.x.toFixed(2), z: +o.position.z.toFixed(2), rotDeg: Math.round(THREE.MathUtils.radToDeg(o.rotation.y)), ...(o.userData.type === 'pod' ? { finish: { ...o.userData.state } } : {}) }));
   },
+  /** Link that reopens this exact design. */
+  designLink() {
+    return `${location.origin}${location.pathname}#d=${encodeDesign({ room: room.id, light: lightingId, items: api.snapshot() })}`;
+  },
   setLighting: (id) => applyLighting(id),
   loadRoom: (id) => loadRoom(id),
   setCamera: (n) => setCamera(n, true),
@@ -532,12 +613,20 @@ const api = {
     } finally { showHelpers(); resize(); }
   },
   selected: () => selected,
+  /** Pairs of items (or item + glass wall) that overlap; used by the checks. */
+  overlapping: () => itemsGroup.children.flatMap((o) => obstaclesFor(o).filter((s) => overlaps(shapeOf(o), s)).map((s) => [o.userData.type, +s.x.toFixed(2), +s.z.toFixed(2)])),
 };
 window.teevko = api;
 
 initUI();
 resize();
-loadRoom(params.get('room') && ROOMS[params.get('room')] ? params.get('room') : CONFIG.scene.defaultRoom);
+const ids = (list) => list.map((f) => f.id);
+const linked = location.hash.startsWith('#d=') ? decodeDesign(location.hash.slice(3), {
+  rooms: Object.keys(ROOMS), lights: Object.keys(CONFIG.lighting), types: LIBRARY.map((l) => l.type),
+  exterior: ids(CONFIG.pod.exteriorFinishes), felt: ids(CONFIG.pod.feltFinishes), wood: ids(CONFIG.pod.woodFinishes),
+}) : null;
+if (linked) { lightingId = linked.light; loadRoom(linked.room, linked); }
+else loadRoom(params.get('room') && ROOMS[params.get('room')] ? params.get('room') : CONFIG.scene.defaultRoom);
 syncPodUI();
 select(null);
 loop();

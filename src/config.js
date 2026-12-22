@@ -34,21 +34,23 @@ export const CONFIG = {
 
   cta: {
     title: 'Get a quote',
-    subtitle: 'Teevko One from €4,900 delivered · install < 2 h · 3-year warranty · 2-week delivery',
+    subtitle: 'Teevko One from €4,900 delivered · install < 2 h · 3-year warranty · next delivery batch: February 2027',
     button: 'Get a quote',
-    // No backend yet: leads are stored in localStorage + console.
-    // Set to an origin (e.g. 'https://www.teevko.com') to also postMessage leads to the embedding page.
+    // Quote requests are emailed through Web3Forms, the same service as the forms on teevko.com.
+    // The key is public by design; set VITE_WEB3FORMS_KEY in Vercel (see README).
+    web3formsKey: import.meta.env?.VITE_WEB3FORMS_KEY || '',
+    // Set to an origin (e.g. 'https://www.teevko.com') to also postMessage sent leads to the embedding page.
     postMessageOrigin: null,
   },
 
-  // Official spec (teevko.com/en/product): exterior 120 × 120 × 245 cm, interior height 204 cm.
+  // Exterior 120 × 120 × 225 cm (confirmed by Teevko, 22 Dec 2026), interior height 204 cm.
   pod: {
     name: 'Teevko One',
     width: 1.2,
     depth: 1.2,
-    height: 2.45,
+    height: 2.25,
     interiorHeight: 2.04,
-    specLine: '120 × 120 × 245 cm · 30 dB · 4000K LED',
+    specLine: '120 × 120 × 225 cm · 30 dB · 4000K LED',
     exteriorFinishes: [
       { id: 'silver', label: 'Silver (standard)', color: '#d2d5d9', metalness: 0.75, roughness: 0.38 },
       { id: 'graphite', label: 'Graphite', color: '#55585d', metalness: 0.6, roughness: 0.42 },

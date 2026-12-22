@@ -15,7 +15,7 @@ Sources (fetched 2026-11-16):
 ## Official specs (teevko.com/en/product, "Every number, in one place")
 | Item | Value |
 |---|---|
-| Exterior dimensions | **120 × 120 × 245 cm** (W × D × H, order as listed on site) |
+| Exterior dimensions | **120 × 120 × 225 cm** (W × D × H; the site listed 245 cm, Teevko confirmed 225 cm on 22 Dec 2026) |
 | Interior height | 204 cm |
 | Footprint | ~1.4 m² |
 | Sound reduction | 30 dB (ISO 23351-1, Class A level) |
@@ -28,7 +28,7 @@ Sources (fetched 2026-11-16):
 | Mobility | Hidden lockable castors + levelling feet |
 | Assembly | 2 people, < 2 hours |
 | Warranty | 3 years; all parts individually replaceable |
-| Lead time | 2 weeks (standard); made in Skopje |
+| Lead time | Next delivery batch February 2027 (teevko.com, Dec 2026; previously listed as 2 weeks); made in Skopje |
 | Price | from €4,900 delivered |
 
 Wall layers (outside → inside): exterior finish (powder-coated steel or fabric wrap) → rigid high-density board → 50–70 mm mineral wool → inner panel → acoustic foam → felt finish.
@@ -46,7 +46,7 @@ Features: height-adjustable desk, 4000K LED, silent ventilation, power, recycled
 - Wall-mounted folding desk with oak/light-wood top and silver bracket on the right side wall (~105–110 cm height → standing/stool height).
 - Black upholstered bar stool on chrome pedestal with footring.
 - Grey felt floor.
-- Note: the renders visually suggest the booth is deeper than it is wide (proportions look ~1.0 W : 1.2 D), while the spec table states 120 × 120 cm. The app uses the official 120 × 120 × 245 cm, but dimensions are configurable in src/config.js if Teevko confirms different W/D.
+- Note: the renders visually suggest the booth is deeper than it is wide (proportions look ~1.0 W : 1.2 D), while the spec table states 120 × 120 cm. The app uses the official 120 × 120 × 225 cm, but dimensions are configurable in src/config.js if Teevko confirms different W/D.
 
 ## Brand palette (teevko.com CSS variables)
 --paper #f4efe6, --paper-2 #fbf9f4, --beige #e6decc, --beige-2 #ded4be, --ink #0e0e0e, --body #2a2926, --muted #7a7368, --hairline #dbd3c2. Font: system UI sans. No logo file found (wordmark is text "Teevko." in the renders).
