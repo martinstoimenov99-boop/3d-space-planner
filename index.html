@@ -21,6 +21,14 @@
         <section>
           <h3>Space</h3>
           <div class="seg" id="roomSeg"></div>
+          <div id="roomSize" hidden>
+            <div class="dims">
+              <label>Width (m)<input type="number" id="roomW" step="0.1" inputmode="decimal" /></label>
+              <label>Depth (m)<input type="number" id="roomD" step="0.1" inputmode="decimal" /></label>
+              <label>Ceiling (m)<input type="number" id="roomH" step="0.1" inputmode="decimal" /></label>
+            </div>
+            <p class="hint" id="roomHint" role="status"></p>
+          </div>
           <div class="seg" id="lightSeg"></div>
         </section>
 

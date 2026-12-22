@@ -20,6 +20,7 @@ npm run test:browser   # drives the planner in headless Chrome; quote requests a
 - Procedural open-plan office: light grey carpet, black-framed glass meeting rooms with herringbone oak, window walls with day and evening skyline, linear LED ceiling strips, oak slat accent wall, desks, mesh chairs, plants, sofa corner. Walls facing the camera cut away automatically (dollhouse view).
 - **Teevko One** model built from the official dimensions (120 × 120 × 225 cm, 2.04 m interior height): brushed silver shell, rounded aluminium corner profiles with polished caps, dark bezel, frameless rounded glass door (3 hinges, bar handles, opens/closes), "Teevko." logo on the glass, charcoal or light felt interior with a cream back panel, 4000K ceiling LED, wall-mounted oak desk on a curved bracket, black tulip stool with chrome foot ring, vent, outlets, coat hook and shelf, levelling feet.
 - Finishes: exterior (silver/graphite/white + custom RAL examples), felt (dark charcoal, light grey, oat, slate), desk (oak/walnut), video LED strips (One+). Add several pods; each pod keeps its own finish.
+- **Your room**: visitors type their own width, depth and ceiling height. Items move to stay inside and out of the booth door's way, those that no longer fit are removed with a notice, a too-low ceiling is flagged, and the size travels with the design link and the quote request. Limits: `CONFIG.scene.customRoom`.
 - Furniture library: desk, chair, sofa, armchair, plant, shelf, meeting table (6 seats), coffee table, floor lamp, bed, nightstand.
 - Interaction: click to select; drag on the floor to move, with grid snapping (5/10/25/50 cm) that stays inside the room. `R`/`Shift+R` rotates 15°, arrow keys nudge, `D` duplicates, `Del` deletes, `Esc` deselects.
 - Lighting presets: **Daylight** (sun through the windows with shadows) and **Evening** (dusk skyline, warm ceiling, glowing pod).
@@ -40,7 +41,7 @@ Logo files (`CONFIG.brand.logo`, paths relative to `public/`):
 If a file is missing, the app falls back to `logoText`. To regenerate the variants from a new source logo (dark on white), replace `assets/brand/teevko-logo-source.png` and run `python3 scripts/logo.py` (needs `numpy`, `Pillow`, `potracer`). It writes trimmed transparent dark/white PNGs and potrace SVGs to `public/brand/`.
 
 ## URL parameters
-`?room=office|hotel`, `?light=day|evening`, `?finish=silver|graphite|white|sand|forest|navy`, `?felt=charcoal|lightgrey|oat|slate`, `?wood=oak|walnut`, `?embed=1` (compact), `?ui=0` (panel collapsed), `?ao=0|1`.
+`?room=office|hotel|custom`, `?light=day|evening`, `?finish=silver|graphite|white|sand|forest|navy`, `?felt=charcoal|lightgrey|oat|slate`, `?wood=oak|walnut`, `?embed=1` (compact), `?ui=0` (panel collapsed), `?ao=0|1`.
 
 ## Embedding on teevko.com
 ```html

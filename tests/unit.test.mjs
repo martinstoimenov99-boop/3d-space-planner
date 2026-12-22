@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { overlaps, clampToBounds, findFree } from '../src/placement.js';
-import { encodeDesign, decodeDesign } from '../src/share.js';
+import { encodeDesign, decodeDesign, roomSize } from '../src/share.js';
 
 const pod = (x, z, rot = 0) => ({ x, z, hw: 0.6, hd: 0.6, rot });
 const room = { minX: -5, maxX: 5, minZ: -5, maxZ: 5 };
@@ -35,6 +35,15 @@ test('a design survives the trip through a link', () => {
   const text = encodeDesign({ room: 'hotel', light: 'evening', items });
   assert.match(text, /^[\w-]+$/);
   assert.deepEqual(decodeDesign(text, known), { room: 'hotel', light: 'evening', items });
+});
+const customRoom = { defaults: { W: 5, D: 4, H: 2.7 }, limits: { W: [1.5, 20], D: [1.5, 20], H: [2, 6] } };
+test('the size of your own room travels with the link, within limits', () => {
+  const k = { ...known, rooms: [...known.rooms, 'custom'], customRoom };
+  const back = (size) => decodeDesign(encodeDesign({ room: 'custom', light: 'day', items: [], size }), k).size;
+  assert.deepEqual(back({ W: 6.25, D: 3.1, H: 2.5 }), { W: 6.25, D: 3.1, H: 2.5 });
+  assert.deepEqual(back({ W: 1e9, D: -4, H: 'x' }), { W: 20, D: 1.5, H: 2.7 });
+  assert.deepEqual(back(undefined), customRoom.defaults);
+  assert.deepEqual(roomSize({ W: NaN }, customRoom), customRoom.defaults);
 });
 test('broken or tampered links are ignored or cleaned', () => {
   for (const bad of ['', '%%%', btoa('{}'), btoa('[1,"castle","day",[]]')]) assert.equal(decodeDesign(bad, known), null);

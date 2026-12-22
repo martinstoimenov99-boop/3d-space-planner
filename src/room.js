@@ -221,4 +221,41 @@ export function buildHotel() {
   };
 }
 
-export const ROOMS = { office: { label: 'Office', build: buildOffice }, hotel: { label: 'Hotel room', build: buildHotel } };
+/** An empty room in the visitor's own size: windows at the back, plain walls, booth near the back wall. */
+export function buildCustom({ W, D, H }) {
+  const g = new THREE.Group();
+  const wall = M.std('#ece9e3', 0.92);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshStandardMaterial({ color: '#a3a39f', roughness: 1, map: carpetTexture(Math.max(2, Math.round(Math.max(W, D) * 0.6))) }));
+  floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; floor.userData.isFloor = true; g.add(floor);
+
+  const back = windowWall(W, H, 'x', 'day'); back.position.z = -D / 2 - 0.1; g.add(back);
+  const left = box(0.2, H, D, wall, -W / 2 - 0.1, H / 2, 0), right = box(0.2, H, D, wall, W / 2 + 0.1, H / 2, 0), front = box(W, H, 0.2, wall, 0, H / 2, D / 2 + 0.1);
+  g.add(left, right, front);
+  const walls = [
+    wallEntry(back, [0, 0, 1], [0, 0, -D / 2]), wallEntry(left, [1, 0, 0], [-W / 2, 0, 0]),
+    wallEntry(right, [-1, 0, 0], [W / 2, 0, 0]), wallEntry(front, [0, 0, -1], [0, 0, D / 2]),
+  ];
+
+  // light strips about 3 m apart, and at most four soft area lights whatever the size
+  const spread = (len, n) => Array.from({ length: n }, (_, i) => ((i + 0.5) / n - 0.5) * len);
+  const rows = spread(W, Math.max(1, Math.round(W / 3))).flatMap((x) => spread(D, Math.max(1, Math.round(D / 3.2))).map((z) => [x, z]));
+  const ceiling = ceilingWithLights(W, D, H, rows, { stripLen: Math.min(2.4, D * 0.5) }); g.add(ceiling);
+  const areaLights = [];
+  for (const x of spread(W, W > 6 ? 2 : 1)) for (const z of spread(D, D > 6 ? 2 : 1)) {
+    const l = new THREE.RectAreaLight('#f4f6ff', 1.6, Math.min(1.2, W * 0.4), Math.min(3, D * 0.5));
+    l.userData.base = l.intensity; l.position.set(x, H - 0.05, z); l.lookAt(x, 0, z); g.add(l); areaLights.push(l);
+  }
+
+  shadowAll(g, true, true);
+  ceiling.traverse((o) => { if (o.isMesh) o.castShadow = false; });
+  back.traverse((o) => { if (o.isMesh && o.geometry.type === 'PlaneGeometry') { o.castShadow = false; o.receiveShadow = false; } });
+  return {
+    id: 'custom', group: g, obstacles: [], walls, ceiling, size: { W, D, H },
+    bounds: { minX: -W / 2 + 0.05, maxX: W / 2 - 0.05, minZ: -D / 2 + 0.05, maxZ: D / 2 - 0.05 },
+    sun: { dir: new THREE.Vector3(5, 6, -5).normalize() },
+    areaLights, skies: [back.userData.sky], skyMeshes: [back.userData.skyMesh], stripMat: ceiling.userData.stripMat,
+    layout: [], pod: { x: 0, z: -D / 2 + 0.8, rot: 0 },
+  };
+}
+
+export const ROOMS = { office: { label: 'Office', build: buildOffice }, hotel: { label: 'Hotel room', build: buildHotel }, custom: { label: 'Your room', build: buildCustom } };

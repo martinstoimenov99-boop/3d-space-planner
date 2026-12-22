@@ -113,6 +113,35 @@ const parts = {
     await page.evaluate(() => { for (let i = 0; i < 150; i++) document.querySelector('#addPod').click(); });
     check('a full room says so instead of stacking', !(await overlapping(page)).length && /No free space/.test(await page.textContent('#toast')), { pods: await page.evaluate(() => teevko.pods().length) });
   },
+  async ownRoom(browser) {
+    const page = await open(browser, URL_KEY);
+    const size = () => page.evaluate(() => teevko.roomSize());
+    const set = async (k, v) => { await page.fill('#room' + k, v); await page.press('#room' + k, 'Enter'); };
+    check('own room: size fields only show for it', await page.isHidden('#roomSize'));
+    await page.click('#roomSeg [data-key=custom]');
+    check('own room: opens with a booth and the fields', await page.isVisible('#roomW') && await page.evaluate(() => teevko.pods().length) === 1);
+    await page.evaluate(() => { for (const n of [1, 1, 3, 7]) document.querySelector(`#library button:nth-child(${n})`).click(); });
+    await set('W', '4.4'); await set('D', '3.6');
+    const mid = await page.evaluate(() => ({ items: teevko.snapshot().map((i) => i.type), blocking: teevko.blockingDoors() }));
+    check('own room: a tighter room keeps furniture, clear of the booth door', mid.items.length > 1 && !mid.blocking.length && !(await overlapping(page)).length, mid);
+    await set('W', '3.2'); await set('D', '3');
+    // corners of every item must be inside the room
+    const outside = () => page.evaluate(() => { const { W, D } = teevko.roomSize(); return teevko.scene.children.flatMap((g) => g.children).filter((o) => o.userData.isItem).filter((o) => { const [w, d] = o.userData.footprint, c = Math.abs(Math.cos(o.rotation.y)), s = Math.abs(Math.sin(o.rotation.y)); return Math.abs(o.position.x) + (c * w + s * d) / 2 > W / 2 + 0.3 || Math.abs(o.position.z) + (s * w + c * d) / 2 > D / 2 + 0.3; }).length; });
+    check('own room: shrinking keeps the booth, nothing overlaps or sticks out', !(await overlapping(page)).length && !(await outside()) && await page.evaluate(() => teevko.pods().length) === 1, { ...(await size()), items: await page.evaluate(() => teevko.snapshot().length) });
+    check('own room: nothing is left in front of the booth door', !(await page.evaluate(() => teevko.blockingDoors())).length, await page.evaluate(() => teevko.blockingDoors()));
+    await set('H', '2.1'); check('own room: a low ceiling is flagged', /does not fit under a 2.1 m/.test(await page.textContent('#roomHint')));
+    await set('H', '2.6'); check('own room: a normal ceiling is not', !/not fit/.test(await page.textContent('#roomHint')));
+    await set('W', '500'); check('own room: limited to 20 m', (await size()).W === 20 && await page.inputValue('#roomW') === '20');
+    await set('W', ''); check('own room: an emptied field goes back', (await size()).W === 20 && await page.inputValue('#roomW') === '20');
+    await set('W', '3.2'); await page.shot('own-room');
+    let sent = null;
+    await page.route('https://api.web3forms.com/**', (r) => { sent = r.request().postDataJSON(); r.fulfill({ status: 200, body: '{"success":true}', contentType: 'application/json', headers: { 'access-control-allow-origin': '*' } }); });
+    await fill(page); await page.click('#leadSend'); await page.waitForSelector('#leadDone:not([hidden])');
+    check('own room: the quote request carries the size', /3.2 × 3 m, ceiling 2.6 m/.test(sent.room), sent.room);
+    const again = await open(browser, sent.design_link);
+    check('own room: the link reopens the same size and layout', await again.evaluate(() => JSON.stringify([teevko.roomSize(), teevko.snapshot()])) === await page.evaluate(() => JSON.stringify([teevko.roomSize(), teevko.snapshot()])));
+    check('own room: no page errors', !page.errors.length && !again.errors.length, page.errors.concat(again.errors));
+  },
   async quote(browser) {
     const page = await open(browser, URL_KEY);
     // ---- quote request
@@ -146,6 +175,9 @@ const parts = {
       check(`${w}px: quote and options buttons visible when closed`, await inView('#ctaBtn') && await inView('#panelToggle'), (await box('#panel')).height);
       await m.shot(`phone-${w}-closed`);
       await m.click('#panelToggle');
+      await m.click('#roomSeg [data-key=custom]');
+      check(`${w}px: own room fields fit`, await m.isVisible('#roomH') && (await box('#roomH')).height >= 44);
+      await m.shot(`phone-${w}-own-room`);
       const sw = await box('#extSwatches .sw >> nth=0');
       check(`${w}px: still visible when open, swatches 44 px`, await inView('#ctaBtn') && sw.width >= 44, sw.width);
       await m.shot(`phone-${w}-open`);

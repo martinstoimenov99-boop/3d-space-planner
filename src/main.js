@@ -13,7 +13,7 @@ import { ROOMS } from './room.js';
 import { skyTexture } from './textures.js';
 import { exportImage, recordOrbitVideo, downloadBlob } from './export.js';
 import { clampToBounds, findFree, overlaps } from './placement.js';
-import { encodeDesign, decodeDesign } from './share.js';
+import { encodeDesign, decodeDesign, roomSize } from './share.js';
 import { describePods, sendLead } from './lead.js';
 import { logoImages, logoReady, mountHeaderLogo } from './brand.js';
 
@@ -78,6 +78,7 @@ let selected = null;
 let lightingId = params.get('light') === 'evening' ? 'evening' : CONFIG.scene.defaultLighting;
 let snap = { on: true, step: CONFIG.scene.snapStep };
 let lastPod = null;
+let customSize = { ...CONFIG.scene.customRoom.defaults };
 let podFinish = {
   exterior: params.get('finish') || CONFIG.pod.defaults.exterior,
   felt: params.get('felt') || CONFIG.pod.defaults.felt,
@@ -129,9 +130,9 @@ function clampToRoom(obj) {
   obj.position.x = p.x - off.x; obj.position.z = p.z - off.z;
 }
 /** Move `obj` to the free spot nearest (x, z). Returns 'ok', 'moved' (had to pick another spot) or 'blocked' (stays put). */
-function placeNear(obj, x, z, radius, before = obj.parent && shapeOf(obj)) {
+function placeNear(obj, x, z, radius, before = obj.parent && shapeOf(obj), keepClear = []) {
   const here = shapeOf(obj, 0, 0); // offset between the item's origin and the centre of its footprint
-  const obstacles = obstaclesFor(obj);
+  const obstacles = [...obstaclesFor(obj), ...keepClear];
   const now = shapeOf(obj);
   // something it already overlaps (e.g. from an old link) must not trap it
   const solid = before ? obstacles.filter((o) => !overlaps(before, o)) : obstacles;
@@ -166,6 +167,9 @@ function addItem(obj, x = 0, z = 0, rotDeg = 0) {
   if (obj.userData.lamp) obj.userData.lamp.intensity = lightingId === 'evening' ? 6 : 0;
   return obj;
 }
+
+/** A new object for an entry of a saved design. */
+const makeItem = (i) => (i.type === 'pod' ? createPod({ state: { ...i.finish } }) : LIBRARY.find((l) => l.type === i.type).make());
 
 function makePod() {
   return createPod({ state: { ...CONFIG.pod.defaults, ...podFinish } });
@@ -231,11 +235,12 @@ function loadRoom(id, design = null) {
   release(itemsGroup);
   itemsGroup.clear();
   select(null);
-  room = ROOMS[id].build();
+  if (design?.size) customSize = design.size;
+  room = ROOMS[id].build(customSize);
   scene.add(room.group);
   lastPod = null;
   if (design) {
-    for (const i of design.items) addItem(i.type === 'pod' ? createPod({ state: { ...i.finish } }) : LIBRARY.find((l) => l.type === i.type).make(), i.x, i.z, i.rotDeg);
+    for (const i of design.items) addItem(makeItem(i), i.x, i.z, i.rotDeg);
   } else {
     for (const [type, x, z, r] of room.layout) {
       const lib = LIBRARY.find((l) => l.type === type);
@@ -251,6 +256,45 @@ function loadRoom(id, design = null) {
   applyLighting(lightingId);
   setCamera('hero', true);
   markSeg('roomSeg', id);
+  syncRoomSize();
+}
+
+/** The floor a booth's door swings over: as wide as the booth, 1 m deep in front of it. */
+function doorZone(pod) {
+  const { width, depth } = CONFIG.pod, r = pod.rotation.y, d = depth / 2 + 0.5;
+  return { x: pod.position.x + Math.sin(r) * d, z: pod.position.z + Math.cos(r) * d, hw: width / 2, hd: 0.5, rot: r };
+}
+/** Rebuild "Your room" in a new size, keeping booth doors free. Items keep their place, or move to the nearest free spot. */
+function resizeRoom(raw) {
+  const size = roomSize(raw, CONFIG.scene.customRoom);
+  // booths first, so furniture gives way to them when space gets tight
+  const items = room.id === 'custom' ? api.snapshot().sort((a, b) => (b.type === 'pod') - (a.type === 'pod')) : null;
+  const old = room.size;
+  if (!items) { customSize = size; loadRoom('custom'); return; }
+  loadRoom('custom', { items: [], size });
+  let left = 0;
+  for (const i of items) {
+    const obj = makeItem(i);
+    obj.rotation.y = THREE.MathUtils.degToRad(i.rotDeg);
+    // stay at the same distance from the back wall, where the windows are
+    const z = i.z + (old.D - size.D) / 2;
+    if (placeNear(obj, i.x, z, Math.max(size.W, size.D), null, api.pods().map(doorZone)) === 'blocked') left++;
+    else addItem(obj, obj.position.x, obj.position.z, i.rotDeg);
+  }
+  setCamera('hero', true);
+  syncPodUI();
+  if (left) toast(`${left} ${left === 1 ? 'item does' : 'items do'} not fit in this size and ${left === 1 ? 'was' : 'were'} removed`, 4000);
+}
+function syncRoomSize() {
+  const on = room.id === 'custom', P = CONFIG.pod;
+  $('roomSize').hidden = !on;
+  if (!on) return;
+  for (const k of ['W', 'D', 'H']) $('room' + k).value = customSize[k];
+  const low = customSize.H <= P.height, hint = $('roomHint');
+  hint.classList.toggle('bad', low);
+  hint.textContent = low
+    ? `${P.name} is ${P.height} m tall, so it does not fit under a ${customSize.H} m ceiling.`
+    : `${P.name} stands on ${P.width} × ${P.depth} m and is ${P.height} m tall. Leave room in front for the door.`;
 }
 
 function applyLightingToPod(pod) {
@@ -471,6 +515,12 @@ function initUI() {
   narrow.addEventListener('change', () => { syncPanel(); resize(); });
 
   seg('roomSeg', Object.entries(ROOMS).map(([k, v]) => [k, v.label]), (k) => loadRoom(k));
+  for (const k of ['W', 'D', 'H']) {
+    const el = $('room' + k), [lo, hi] = CONFIG.scene.customRoom.limits[k];
+    el.min = lo; el.max = hi;
+    // an emptied field goes back to the current size
+    el.onchange = () => resizeRoom({ ...customSize, ...(el.value === '' ? {} : { [k]: el.valueAsNumber }) });
+  }
   seg('lightSeg', Object.entries(CONFIG.lighting).map(([k, v]) => [k, v.label]), (k) => applyLighting(k));
   seg('camSeg', [['hero', 'Pod'], ['front', 'Front'], ['eye', 'Eye level'], ['overview', 'Overview'], ['top', 'Plan']], (k) => setCamera(k));
   swatches('extSwatches', CONFIG.pod.exteriorFinishes, 'exterior');
@@ -530,7 +580,7 @@ function initUI() {
     e.preventDefault();
     if (sending) return;
     const { website, ...data } = Object.fromEntries([...new FormData(form)].map(([k, v]) => [k, String(v).trim()]));
-    const lead = { ...data, room: ROOMS[room.id].label, booth_finishes: describePods(api.snapshot()), design_link: api.designLink() };
+    const lead = { ...data, room: roomLabel(), booth_finishes: describePods(api.snapshot()), design_link: api.designLink() };
     sending = true; sendBtn.disabled = true; sendBtn.textContent = 'Sending…'; problem.hidden = true;
     try {
       if (!website) { // hidden field: only bots fill it in
@@ -595,6 +645,7 @@ function loop() {
 }
 
 // ---------------------------------------------------------------- public API (used by tests / embedding page)
+const roomLabel = () => ROOMS[room.id].label + (room.id === 'custom' ? ` (${customSize.W} × ${customSize.D} m, ceiling ${customSize.H} m)` : '');
 const api = {
   CONFIG, scene, camera, renderer, controls,
   async exportImage(scale = 2) {
@@ -610,10 +661,14 @@ const api = {
   },
   /** Link that reopens this exact design. */
   designLink() {
-    return `${location.origin}${location.pathname}#d=${encodeDesign({ room: room.id, light: lightingId, items: api.snapshot() })}`;
+    return `${location.origin}${location.pathname}#d=${encodeDesign({ room: room.id, light: lightingId, items: api.snapshot(), ...(room.id === 'custom' ? { size: customSize } : {}) })}`;
   },
+  /** Items standing where a booth door opens; used by the checks. */
+  blockingDoors: () => api.pods().flatMap((p) => itemsGroup.children.filter((o) => o !== p && overlaps(shapeOf(o), doorZone(p))).map((o) => o.userData.type)),
   setLighting: (id) => applyLighting(id),
   loadRoom: (id) => loadRoom(id),
+  /** Size of the room in metres, { W, D, H }. */
+  roomSize: () => ({ ...room.size }),
   setCamera: (n) => setCamera(n, true),
   select: (i) => select(itemsGroup.children[i] || null),
   pods: () => itemsGroup.children.filter((o) => o.userData.type === 'pod'),
@@ -634,7 +689,7 @@ initUI();
 resize();
 const ids = (list) => list.map((f) => f.id);
 const linked = location.hash.startsWith('#d=') ? decodeDesign(location.hash.slice(3), {
-  rooms: Object.keys(ROOMS), lights: Object.keys(CONFIG.lighting), types: LIBRARY.map((l) => l.type),
+  rooms: Object.keys(ROOMS), lights: Object.keys(CONFIG.lighting), customRoom: CONFIG.scene.customRoom, types: LIBRARY.map((l) => l.type),
   exterior: ids(CONFIG.pod.exteriorFinishes), felt: ids(CONFIG.pod.feltFinishes), wood: ids(CONFIG.pod.woodFinishes),
 }) : null;
 if (linked) { lightingId = linked.light; loadRoom(linked.room, linked); }
