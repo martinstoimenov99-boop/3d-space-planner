@@ -118,6 +118,9 @@ const parts = {
     await page.click('#roomSeg [data-key=custom]');
     check('own room: opens with a booth and the fields', await page.isVisible('#roomW') && await page.evaluate(() => teevko.pods().length) === 1);
     await page.evaluate(() => { for (const n of [1, 1, 3, 7]) document.querySelector(`#library button:nth-child(${n})`).click(); });
+    await set('W', '4.4'); await set('D', '3.6');
+    const mid = await page.evaluate(() => ({ items: teevko.snapshot().map((i) => i.type), blocking: teevko.blockingDoors() }));
+    check('own room: a tighter room keeps furniture, clear of the booth door', mid.items.length > 1 && !mid.blocking.length && !(await overlapping(page)).length, mid);
     await set('W', '3.2'); await set('D', '3');
     // corners of every item must be inside the room
     const outside = () => page.evaluate(() => { const { W, D } = teevko.roomSize(); return teevko.scene.children.flatMap((g) => g.children).filter((o) => o.userData.isItem).filter((o) => { const [w, d] = o.userData.footprint, c = Math.abs(Math.cos(o.rotation.y)), s = Math.abs(Math.sin(o.rotation.y)); return Math.abs(o.position.x) + (c * w + s * d) / 2 > W / 2 + 0.3 || Math.abs(o.position.z) + (s * w + c * d) / 2 > D / 2 + 0.3; }).length; });
