@@ -3,15 +3,23 @@
 const MAX_ITEMS = 80;
 const num = (v, lo, hi) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : 0);
 
-export function encodeDesign({ room, light, items }) {
-  const list = items.map((i) => [i.type, i.x, i.z, i.rotDeg, ...(i.finish ? [[i.finish.exterior, i.finish.felt, i.finish.wood, i.finish.ledStrip ? 1 : 0, i.finish.doorOpen ? 1 : 0]] : [])]);
-  return btoa(JSON.stringify([1, room, light, list])).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+/** A usable room size { W, D, H } from anything: numbers are limited, the rest falls back to `cfg.defaults`. */
+export function roomSize(raw, cfg) {
+  return Object.fromEntries(Object.entries(cfg.limits).map(([k, [lo, hi]]) => {
+    const v = raw?.[k];
+    return [k, Number.isFinite(v) ? Math.round(num(v, lo, hi) * 100) / 100 : cfg.defaults[k]];
+  }));
 }
 
-/** `known` = { rooms, lights, types, exterior, felt, wood } arrays of allowed ids. Returns null if unusable. */
+export function encodeDesign({ room, light, items, size }) {
+  const list = items.map((i) => [i.type, i.x, i.z, i.rotDeg, ...(i.finish ? [[i.finish.exterior, i.finish.felt, i.finish.wood, i.finish.ledStrip ? 1 : 0, i.finish.doorOpen ? 1 : 0]] : [])]);
+  return btoa(JSON.stringify([1, room, light, list, ...(size ? [[size.W, size.D, size.H]] : [])])).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+/** `known` = { rooms, lights, types, exterior, felt, wood } arrays of allowed ids, plus `customRoom` limits. Returns null if unusable. */
 export function decodeDesign(text, known) {
   try {
-    const [version, room, light, list] = JSON.parse(atob(text.replace(/-/g, '+').replace(/_/g, '/')));
+    const [version, room, light, list, dims] = JSON.parse(atob(text.replace(/-/g, '+').replace(/_/g, '/')));
     if (version !== 1 || !known.rooms.includes(room) || !Array.isArray(list)) return null;
     const pick = (ids, id) => (ids.includes(id) ? id : ids[0]);
     const items = [];
@@ -22,6 +30,7 @@ export function decodeDesign(text, known) {
         items.push({ ...base, finish: { exterior: pick(known.exterior, ext), felt: pick(known.felt, felt), wood: pick(known.wood, wood), ledStrip: !!led, doorOpen: !!door } });
       } else if (known.types.includes(type)) items.push(base);
     }
-    return { room, light: pick(known.lights, light), items };
+    const [W, D, H] = Array.isArray(dims) ? dims : [];
+    return { room, light: pick(known.lights, light), items, ...(room === 'custom' ? { size: roomSize({ W, D, H }, known.customRoom) } : {}) };
   } catch { return null; }
 }

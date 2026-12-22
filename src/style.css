@@ -63,6 +63,11 @@ h3 .spec { text-transform: none; letter-spacing: 0; font-weight: 400; }
 .lib .ic { font-size: 16px; color: var(--ink); }
 select { font: inherit; font-size: 12.5px; border: 1px solid var(--hair); border-radius: 999px; padding: 6px 10px; background: var(--paper2); color: var(--ink); }
 .hint { font-size: 11.5px; color: var(--muted); margin: 8px 0 0; line-height: 1.5; }
+#roomSize { margin: 2px 0 10px; }
+.dims { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.dims label { display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; color: var(--muted); }
+.dims input { width: 100%; box-sizing: border-box; font: inherit; font-size: 13px; padding: 7px 9px; border: 1px solid var(--hair); border-radius: 10px; background: var(--paper2); color: var(--ink); }
+.hint.bad { color: #b3261e; }
 kbd { background: var(--beige); border-radius: 4px; padding: 0 4px; font-size: 10.5px; }
 .cta { padding: 12px 18px 16px; border-top: 1px solid var(--hair); background: var(--beige); border-radius: 0 0 16px 16px; }
 .cta-text { font-size: 12px; color: var(--body); margin-bottom: 8px; line-height: 1.4; }
@@ -98,6 +103,7 @@ kbd { background: var(--beige); border-radius: 4px; padding: 0 4px; font-size: 1
   .sw { width: 44px; height: 44px; }
   .lib { grid-template-columns: repeat(4, 1fr); }
   .toast { top: calc(14px + env(safe-area-inset-top)); bottom: auto; width: max-content; max-width: 92vw; }
-  .dlg input, .dlg textarea { font-size: 16px; } /* smaller text makes iPhones zoom in */
+  .dims input { min-height: 44px; }
+  .dims input, .dlg input, .dlg textarea { font-size: 16px; } /* smaller text makes iPhones zoom in */
 }
 body.embed .panel-head small { display: none; }

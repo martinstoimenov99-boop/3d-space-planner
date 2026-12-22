@@ -76,6 +76,11 @@ export const CONFIG = {
     snapStep: 0.1,          // metres; grid snapping when dragging
     rotateStep: 15,         // degrees per R press
     defaultRoom: 'office',
+    // "Your room": sizes in metres. The booth needs its own height plus some air, see the hint in the panel.
+    customRoom: {
+      defaults: { W: 5, D: 4, H: 2.7 },
+      limits: { W: [1.5, 20], D: [1.5, 20], H: [2, 6] },
+    },
     defaultLighting: 'day',
   },
 
